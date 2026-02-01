@@ -4,21 +4,37 @@ Dockerized REST API for [HairFastGAN](https://github.com/AIRI-Institute/HairFast
 
 ## Quick Start
 
-### Prerequisites
-
-- Docker with [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html)
-- NVIDIA GPU with CUDA support
-
-### Run with Docker Compose
+### With GPU (recommended)
 
 ```bash
 docker compose up --build
+```
+
+### Without GPU (CPU only — slower)
+
+```bash
+docker compose -f docker-compose.cpu.yml up --build
 ```
 
 The API will be available at `http://localhost:8000`.
 
 - Swagger docs: `http://localhost:8000/docs`
 - Health check: `http://localhost:8000/api/v1/health`
+
+### Local development (without Docker)
+
+```bash
+# 1. Download HairFastGAN + pretrained models
+python scripts/download_models.py
+
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Run
+HAIRFASTGAN_DIR=./HairFastGAN uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+The API auto-detects GPU/CPU — no configuration needed.
 
 ## API Endpoints
 
@@ -52,11 +68,18 @@ curl -X POST http://localhost:8000/api/v1/hair-swap \
 
 ## Testing
 
-### Unit Tests
+### E2E Tests
+
+Tests run against the live API. Start the server first, then:
 
 ```bash
 pip install -r requirements-test.txt
-pytest tests/ -v
+
+# Validation tests only (no model needed)
+API_BASE_URL=http://localhost:8000 pytest -m "not model" -v
+
+# Full e2e including image generation (model must be loaded)
+API_BASE_URL=http://localhost:8000 pytest -v
 ```
 
 ### Bruno Collection

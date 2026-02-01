@@ -3,12 +3,40 @@ import uuid
 import logging
 from pathlib import Path
 
+import torch
+
 from app.config import HAIRFASTGAN_DIR, OUTPUT_DIR, DEFAULT_SEED
 
 logger = logging.getLogger(__name__)
 
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+
 # Will be initialized lazily
 _hair_fast_instance = None
+
+
+def _patch_cuda_for_cpu():
+    """Monkey-patch hardcoded .cuda() calls in HairFastGAN to use CPU when no GPU."""
+    if DEVICE == "cuda":
+        return
+
+    logger.info("No CUDA available — patching HairFastGAN for CPU inference")
+
+    _original_cuda = torch.Tensor.cuda
+
+    def _cuda_to_cpu(self, *args, **kwargs):
+        return self.cpu()
+
+    torch.Tensor.cuda = _cuda_to_cpu
+
+    # Patch torch.load to always map to CPU
+    _original_load = torch.load
+
+    def _cpu_load(*args, **kwargs):
+        kwargs.setdefault("map_location", "cpu")
+        return _original_load(*args, **kwargs)
+
+    torch.load = _cpu_load
 
 
 def _get_hair_fast():
@@ -18,15 +46,17 @@ def _get_hair_fast():
     if _hair_fast_instance is not None:
         return _hair_fast_instance
 
+    _patch_cuda_for_cpu()
+
     # Add HairFastGAN to Python path
     hairfast_path = str(HAIRFASTGAN_DIR)
     if hairfast_path not in sys.path:
         sys.path.insert(0, hairfast_path)
 
-    logger.info("Loading HairFast model...")
+    logger.info(f"Loading HairFast model on device={DEVICE}...")
     from hair_swap import HairFast, get_parser
 
-    model_args = get_parser().parse_args([])
+    model_args = get_parser().parse_args([f"--device={DEVICE}"])
     _hair_fast_instance = HairFast(model_args)
     logger.info("HairFast model loaded successfully")
 
@@ -66,7 +96,6 @@ def swap_hair(
     Returns:
         Path to the output image
     """
-    import torch
     from torchvision.utils import save_image
 
     hair_fast = _get_hair_fast()

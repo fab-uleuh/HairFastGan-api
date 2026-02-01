@@ -1,4 +1,5 @@
-FROM nvidia/cuda:11.7.1-cudnn8-devel-ubuntu22.04
+ARG BASE_IMAGE=nvidia/cuda:11.7.1-cudnn8-devel-ubuntu22.04
+FROM ${BASE_IMAGE}
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1
@@ -29,21 +30,22 @@ RUN update-alternatives --install /usr/bin/python python /usr/bin/python3.10 1 &
 
 WORKDIR /app
 
-# Install PyTorch with CUDA 11.7
+# Install PyTorch — CUDA or CPU depending on build arg
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cu117
 RUN pip install --no-cache-dir \
-    torch==1.13.1+cu117 \
-    torchvision==0.14.1+cu117 \
-    --extra-index-url https://download.pytorch.org/whl/cu117
+    torch==1.13.1 \
+    torchvision==0.14.1 \
+    --extra-index-url ${TORCH_INDEX_URL}
 
 # Clone HairFastGAN
 RUN git clone https://github.com/AIRI-Institute/HairFastGAN.git /app/HairFastGAN
 
-# Install HairFastGAN dependencies
-RUN pip install --no-cache-dir -r /app/HairFastGAN/requirements.txt
+# Install HairFastGAN dependencies (skip torch/torchvision since already installed)
+RUN pip install --no-cache-dir \
+    $(grep -v -E '^(torch|torchvision)==' /app/HairFastGAN/requirements.txt)
 
 # Download pretrained models
-RUN cd /app/HairFastGAN && \
-    git clone https://huggingface.co/AIRI-Institute/HairFastGAN /tmp/hf_models && \
+RUN git clone https://huggingface.co/AIRI-Institute/HairFastGAN /tmp/hf_models && \
     cd /tmp/hf_models && git lfs pull && \
     mv /tmp/hf_models/pretrained_models /app/HairFastGAN/pretrained_models && \
     mv /tmp/hf_models/input /app/HairFastGAN/input && \
