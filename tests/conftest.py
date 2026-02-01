@@ -1,61 +1,88 @@
 import io
-from pathlib import Path
-from unittest.mock import MagicMock, patch
+import os
 
+import httpx
 import pytest
-from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, ImageDraw
 
 
-@pytest.fixture
-def mock_hair_swap_service():
-    """Mock the hair swap service to avoid loading the actual model."""
-    with patch("app.routes.swap_hair") as mock_swap, \
-         patch("app.routes.is_model_loaded") as mock_loaded:
-        mock_loaded.return_value = True
-        yield mock_swap, mock_loaded
+API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
 
 
-@pytest.fixture
-def client(mock_hair_swap_service):
-    """Create a test client with mocked model."""
-    mock_swap, _ = mock_hair_swap_service
-
-    # Create a real output image for the mock to return
-    output_dir = Path("/tmp/test_outputs")
-    output_dir.mkdir(parents=True, exist_ok=True)
-    output_path = output_dir / "test_result.png"
-
-    img = Image.new("RGB", (256, 256), color=(255, 128, 64))
-    img.save(str(output_path))
-
-    mock_swap.return_value = output_path
-
-    with patch("app.hair_swap_service.warmup_model"):
-        from app.main import app
-        with TestClient(app) as c:
-            yield c
-
-    # Cleanup
-    if output_path.exists():
-        output_path.unlink()
+@pytest.fixture(scope="session")
+def api_url():
+    """Base URL of the running HairFastGAN API."""
+    return API_BASE_URL
 
 
-@pytest.fixture
-def sample_image_bytes():
-    """Generate a sample PNG image as bytes."""
-    img = Image.new("RGB", (256, 256), color=(100, 150, 200))
+@pytest.fixture(scope="session")
+def api(api_url):
+    """httpx client pointing at the live API."""
+    with httpx.Client(base_url=api_url, timeout=120.0) as client:
+        yield client
+
+
+@pytest.fixture(scope="session")
+def face_png() -> bytes:
+    """Generate a synthetic face-like 256x256 PNG for testing."""
+    img = Image.new("RGB", (256, 256), color=(210, 180, 160))
+    draw = ImageDraw.Draw(img)
+    # Rough face shape: oval + features
+    draw.ellipse([48, 28, 208, 228], fill=(220, 190, 170))
+    draw.ellipse([80, 90, 110, 115], fill=(60, 40, 30))   # left eye
+    draw.ellipse([146, 90, 176, 115], fill=(60, 40, 30))   # right eye
+    draw.ellipse([113, 130, 143, 165], fill=(200, 170, 150))  # nose
+    draw.arc([95, 160, 161, 195], start=0, end=180, fill=(150, 80, 80), width=2)
+    # Dark hair on top
+    draw.chord([48, 10, 208, 100], start=180, end=0, fill=(30, 20, 15))
     buf = io.BytesIO()
     img.save(buf, format="PNG")
-    buf.seek(0)
     return buf.getvalue()
 
 
-@pytest.fixture
-def sample_jpeg_bytes():
-    """Generate a sample JPEG image as bytes."""
-    img = Image.new("RGB", (256, 256), color=(200, 100, 50))
+@pytest.fixture(scope="session")
+def shape_png() -> bytes:
+    """Generate a different hair shape reference image."""
+    img = Image.new("RGB", (256, 256), color=(210, 180, 160))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse([48, 28, 208, 228], fill=(220, 190, 170))
+    draw.ellipse([80, 90, 110, 115], fill=(60, 40, 30))
+    draw.ellipse([146, 90, 176, 115], fill=(60, 40, 30))
+    draw.arc([95, 160, 161, 195], start=0, end=180, fill=(150, 80, 80), width=2)
+    # Long blonde hair
+    draw.chord([30, 5, 226, 120], start=180, end=0, fill=(220, 190, 100))
+    draw.rectangle([30, 60, 60, 220], fill=(220, 190, 100))
+    draw.rectangle([196, 60, 226, 220], fill=(220, 190, 100))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@pytest.fixture(scope="session")
+def color_png() -> bytes:
+    """Generate a hair color reference image (red hair)."""
+    img = Image.new("RGB", (256, 256), color=(210, 180, 160))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse([48, 28, 208, 228], fill=(220, 190, 170))
+    draw.ellipse([80, 90, 110, 115], fill=(60, 40, 30))
+    draw.ellipse([146, 90, 176, 115], fill=(60, 40, 30))
+    draw.arc([95, 160, 161, 195], start=0, end=180, fill=(150, 80, 80), width=2)
+    # Red hair
+    draw.chord([48, 10, 208, 100], start=180, end=0, fill=(180, 40, 30))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@pytest.fixture(scope="session")
+def face_jpeg() -> bytes:
+    """Same face image but as JPEG."""
+    img = Image.new("RGB", (256, 256), color=(210, 180, 160))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse([48, 28, 208, 228], fill=(220, 190, 170))
+    draw.ellipse([80, 90, 110, 115], fill=(60, 40, 30))
+    draw.ellipse([146, 90, 176, 115], fill=(60, 40, 30))
+    draw.chord([48, 10, 208, 100], start=180, end=0, fill=(30, 20, 15))
     buf = io.BytesIO()
     img.save(buf, format="JPEG")
-    buf.seek(0)
     return buf.getvalue()
