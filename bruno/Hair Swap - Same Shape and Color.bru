@@ -1,0 +1,22 @@
+meta {
+  name: Hair Swap - Same Shape and Color
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/hair-swap
+  body: multipartForm
+  auth: none
+}
+
+body:multipart-form {
+  face: @file(./test_images/face.png)
+  shape: @file(./test_images/shape.png)
+  color: @file(./test_images/shape.png)
+}
+
+assert {
+  res.status: eq 200
+  res.headers['content-type']: contains image/png
+}

@@ -1,0 +1,32 @@
+services:
+  hairfastgan-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hairfastgan-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./uploads:/app/uploads
+      - ./outputs:/app/outputs
+    environment:
+      - HAIRFASTGAN_DIR=/app/HairFastGAN
+      - UPLOAD_DIR=/app/uploads
+      - OUTPUT_DIR=/app/outputs
+      - MAX_FILE_SIZE_MB=10
+      - ALIGN_FACES=true
+      - DEFAULT_SEED=3407
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
